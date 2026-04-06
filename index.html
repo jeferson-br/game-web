@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Defensor da Torre | Jogo de Ação Medieval</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background: linear-gradient(145deg, #0a1a1f 0%, #0c2a2f 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', 'Courier New', 'Press Start 2P', monospace;
+            padding: 20px;
+        }
+
+        /* Container principal com efeito de moldura medieval */
+        .game-container {
+            background: #2c1a0e;
+            padding: 20px 25px 25px 25px;
+            border-radius: 80px 80px 60px 60px;
+            box-shadow: 0 25px 40px rgba(0,0,0,0.5), inset 0 1px 4px rgba(255,255,200,0.2);
+            border-bottom: 6px solid #aa7c4a;
+        }
+
+        canvas {
+            display: block;
+            margin: 0 auto;
+            border-radius: 24px;
+            box-shadow: 0 12px 28px black;
+            cursor: crosshair;
+            background: radial-gradient(circle at 20% 30%, #5f8b6f, #1e3a2f);
+        }
+
+        /* Painel de status com estilo rústico */
+        .info-panel {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            background: #231d12e6;
+            backdrop-filter: blur(4px);
+            margin-top: 20px;
+            padding: 12px 25px;
+            border-radius: 100px;
+            font-weight: bold;
+            text-shadow: 2px 2px 0 #1e2a1a;
+            color: #f7eac5;
+            font-family: 'Courier New', monospace;
+            font-size: 1.3rem;
+            border: 1px solid #cbaa6b;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .stats {
+            display: flex;
+            gap: 32px;
+            background: #00000066;
+            padding: 5px 20px;
+            border-radius: 40px;
+        }
+
+        .stats span {
+            color: #ffd966;
+            font-size: 1.6rem;
+            font-weight: bold;
+            margin-left: 8px;
+            background: #1f2a0e;
+            padding: 0 8px;
+            border-radius: 30px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 20px;
+        }
+
+        button {
+            background: #4a3320;
+            border: none;
+            color: #ffefb9;
+            font-size: 1.2rem;
+            font-weight: bold;
+            padding: 6px 18px;
+            border-radius: 40px;
+            cursor: pointer;
+            font-family: monospace;
+            transition: 0.1s linear;
+            box-shadow: 0 4px 0 #1a1208;
+        }
+
+        button:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #1a1208;
+        }
+
+        .score-board {
+            background: #010d0e;
+            padding: 6px 18px;
+            border-radius: 40px;
+            letter-spacing: 1px;
+        }
+
+        @media (max-width: 850px) {
+            .info-panel {
+                flex-direction: column;
+                align-items: center;
+                border-radius: 40px;
+            }
+            .stats {
+                gap: 20px;
+            }
+            .controls {
+                margin-top: 5px;
+            }
+            canvas {
+                width: 100%;
+                height: auto;
+            }
+        }
+
+        .game-title {
+            text-align: center;
+            margin-bottom: 12px;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            font-size: 1.5rem;
+            color: #eedd99;
+            text-shadow: 3px 3px 0 #5a3e1f;
+            letter-spacing: 2px;
+        }
+    </style>
+</head>
+<body>
+<div>
+    <div class="game-container">
+        <div class="game-title">⚔️ DEFENSOR DA TORRE ⚔️</div>
+        <canvas id="gameCanvas" width="1000" height="550" style="width:100%; height:auto; max-width:1000px; aspect-ratio:1000/550"></canvas>
+        <div class="info-panel">
+            <div class="stats">
+                <div>❤️ VIDA <span id="healthValue">100</span></div>
+                <div>🏆 PONTOS <span id="scoreValue">0</span></div>
+                <div>🗡️ KILLS <span id="killsValue">0</span></div>
+            </div>
+            <div class="controls">
+                <button id="resetButton">🔄 REINICIAR</button>
+                <button id="musicToggle">🔊 SOM</button>
+            </div>
+            <div class="score-board">🎯 Mova o MOUSE | Clique para ATIRAR</div>
+        </div>
+    </div>
+    <div style="text-align:center; margin-top:16px; font-family: monospace; color:#bdab7a;">⬅️➡️ mova o mouse sobre o campo | inimigos caem em direção à torre | defenda com seus projéteis!</div>
+</div>
+
+<script>
+    (function(){
+        // ----- CANVAS -----
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Dimensões fixas (lógica baseada em 1000x550)
+        const CW = 1000;
+        const CH = 550;
+        canvas.width = CW;
+        canvas.height = CH;
+
+        // ----- JOGADOR (torre defensor) -----
+        let player = {
+            x: CW/2,
+            y: CH - 60,
+            radius: 24,   // área do herói
+            health: 100,
+            maxHealth: 100
+        };
+
+        // ----- Projéteis -----
+        let bullets = [];
+        const BULLET_RADIUS = 6;
+        const BULLET_SPEED = 8;
+
+        // ----- Inimigos -----
+        let enemies = [];
+        const ENEMY_BASE_RADIUS = 18;
+        const ENEMY_SPEED_Y = 2.2;
+
+        // ----- Sistema de pontuação e onda -----
+        let score = 0;
+        let kills = 0;
+        let waveCounter = 1;
+        let enemiesToSpawn = 5;     // Inimigos na onda atual
+        let enemiesSpawned = 0;
+        let waveInProgress = true;
+        let spawnCooldown = 0;
+        let gameOverFlag = false;
+
+        // Controle de spawn suave
+        let frameCounter = 0;
+        
+        // Som (usamos Web Audio para efeito simples e toggle)
+        let audioCtx = null;
+        let soundEnabled = true;
+        let muted = false;
+
+        // Função para inicializar áudio (primeira interação)
+        function initAudio() {
+            if(audioCtx) return;
+            try {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            } catch(e) { console.warn("Web Audio API não suportada"); soundEnabled = false; }
+        }
+
+        // Tocar som curto (bip para tiro e impacto)
+        function playSound(type) {
+            if(!soundEnabled || muted) return;
+            if(!audioCtx) return;
+            // Garantir que o AudioContext esteja ativo (após clique do usuário)
+            if(audioCtx.state === 'suspended') {
+                audioCtx.resume().then(() => {
+                    playSoundInternal(type);
+                });
+            } else {
+                playSoundInternal(type);
+            }
+        }
+
+        function playSoundInternal(type) {
+            if(!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.type = 'sine';
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+            if(type === 'shoot') {
+                osc.frequency.value = 880;
+                gain.gain.setValueAtTime(0.15, now);
+                osc.start();
+                osc.stop(now + 0.2);
+            } else if(type === 'hit') {
+                osc.frequency.value = 220;
+                gain.gain.setValueAtTime(0.2, now);
+                osc.start();
+                osc.stop(now + 0.25);
+            } else if(type === 'gameover') {
+                osc.frequency.value = 130;
+                gain.gain.setValueAtTime(0.25, now);
+                osc.start();
+                osc.stop(now + 0.8);
+            } else if(type === 'wave') {
+                osc.frequency.value = 523.25;
+                gain.gain.setValueAtTime(0.2, now);
+                osc.start();
+                osc.stop(now + 0.35);
+            }
+        }
+
+        // ----- Funções de lógica principal -----
+
+        function resetGame() {
+            gameOverFlag = false;
+            player.health = player.maxHealth;
+            player.x = CW/2;
+            score = 0;
+            kills = 0;
+            bullets = [];
+            enemies = [];
+            waveCounter = 1;
+            enemiesToSpawn = 5;
+            enemiesSpawned = 0;
+            waveInProgress = true;
+            spawnCooldown = 0;
+            frameCounter = 0;
+            updateUI();
+            playSound('wave');
+        }
+
+        function updateUI() {
+            document.getElementById('healthValue').innerText = Math.max(0, player.health);
+            document.getElementById('scoreValue').innerText = score;
+            document.getElementById('killsValue').innerText = kills;
+        }
+
+        // Spawn de inimigo baseado na dificuldade da wave
+        function spawnEnemy() {
+            if(!waveInProgress || gameOverFlag) return;
+            if(enemiesSpawned >= enemiesToSpawn) {
+                // Verifica se não há inimigos vivos para iniciar próxima onda
+                if(enemies.length === 0 && waveInProgress) {
+                    // Finaliza onda com sucesso
+                    nextWave();
+                }
+                return;
+            }
+            // spawn com cooldown suave
+            if(spawnCooldown <= 0) {
+                let margin = 40;
+                let randX = margin + Math.random() * (CW - margin*2);
+                // evita spawn sobre o player? só garante variedade
+                let enemyRadius = ENEMY_BASE_RADIUS + (Math.floor(waveCounter / 5) * 2);
+                if(enemyRadius > 34) enemyRadius = 34;
+                enemies.push({
+                    x: randX,
+                    y: -20,
+                    radius: enemyRadius,
+                    hp: 1 + Math.floor(waveCounter / 8), // vida extra a partir da onda 8
+                    maxHp: 1 + Math.floor(waveCounter / 8)
+                });
+                enemiesSpawned++;
+                spawnCooldown = 18; // frames entre inimigos
+            } else {
+                spawnCooldown--;
+            }
+        }
+
+        function nextWave() {
+            waveCounter++;
+            enemiesSpawned = 0;
+            // aumenta dificuldade: número de inimigos base 5 + extra
+            let baseCount = 5 + Math.floor(waveCounter / 2);
+            enemiesToSpawn = Math.min(baseCount, 35);
+            waveInProgress = true;
+            spawnCooldown = 5; // pequeno atraso antes da proxima wave
+            playSound('wave');
+            // bonus de vida quando passar de onda (recupera 8 de vida, sem ultrapassar max)
+            if(!gameOverFlag && player.health > 0) {
+                player.health = Math.min(player.maxHealth, player.health + 8);
+                updateUI();
+            }
+        }
+
+        // Atualizar inimigos: movimento e colisão com o jogador
+        function updateEnemies() {
+            for(let i=0; i<enemies.length; i++) {
+                const e = enemies[i];
+                e.y += ENEMY_SPEED_Y + (waveCounter * 0.08);
+                // Colisão com jogador (torre)
+                const dx = e.x - player.x;
+                const dy = e.y - player.y;
+                const dist = Math.hypot(dx, dy);
+                if(dist < e.radius + player.radius && !gameOverFlag) {
+                    // dano ao jogador
+                    let damage = 12 + Math.floor(waveCounter / 4);
+                    player.health -= damage;
+                    updateUI();
+                    playSound('hit');
+                    enemies.splice(i,1);
+                    i--;
+                    if(player.health <= 0) {
+                        player.health = 0;
+                        gameOverFlag = true;
+                        updateUI();
+                        playSound('gameover');
+                    }
+                    continue;
+                }
+                // Remove se sair da tela (passou da base)
+                if(e.y + e.radius > CH + 50) {
+                    // inimigo conseguiu chegar na base -> dano extra
+                    if(!gameOverFlag) {
+                        player.health -= 10;
+                        updateUI();
+                        playSound('hit');
+                        if(player.health <= 0) {
+                            player.health = 0;
+                            gameOverFlag = true;
+                            playSound('gameover');
+                        }
+                    }
+                    enemies.splice(i,1);
+                    i--;
+                }
+            }
+        }
+
+        // Atualizar projéteis e colisão com inimigos
+        function updateBullets() {
+            for(let i=0; i<bullets.length; i++) {
+                bullets[i].y -= BULLET_SPEED;
+                if(bullets[i].y + BULLET_RADIUS < 0 || bullets[i].y - BULLET_RADIUS > CH) {
+                    bullets.splice(i,1);
+                    i--;
+                    continue;
+                }
+                let hitIndex = -1;
+                for(let j=0; j<enemies.length; j++) {
+                    const e = enemies[j];
+                    const dx = bullets[i].x - e.x;
+                    const dy = bullets[i].y - e.y;
+                    const dist = Math.hypot(dx, dy);
+                    if(dist < BULLET_RADIUS + e.radius) {
+                        hitIndex = j;
+                        break;
+                    }
+                }
+                if(hitIndex !== -1) {
+                    const enemy = enemies[hitIndex];
+                    enemy.hp -= 1;
+                    if(enemy.hp <= 0) {
+                        // abate
+                        let points = 10 + Math.floor(waveCounter/2);
+                        score += points;
+                        kills++;
+                        updateUI();
+                        enemies.splice(hitIndex,1);
+                        playSound('hit');
+                    } else {
+                        // só reduz vida do inimigo, sem remover
+                        playSound('hit');
+                    }
+                    bullets.splice(i,1);
+                    i--;
+                }
+            }
+        }
+
+        // Movimentação do jogador com o mouse (dentro do canvas)
+        let mouseX = player.x;
+        canvas.addEventListener('mousemove', (e) => {
+            if(gameOverFlag) return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            let mouseCanvasX = (e.clientX - rect.left) * scaleX;
+            mouseCanvasX = Math.min(Math.max(mouseCanvasX, player.radius + 5), CW - player.radius - 5);
+            player.x = mouseCanvasX;
+        });
+
+        // Disparo ao clicar no canvas
+        canvas.addEventListener('click', (e) => {
+            if(gameOverFlag) return;
+            // ativar áudio por interação do usuário
+            if(audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            // criar projétil na posição atual do jogador
+            bullets.push({
+                x: player.x,
+                y: player.y - player.radius - 2,
+                radius: BULLET_RADIUS
+            });
+            playSound('shoot');
+        });
+
+        // toque em dispositivos móveis (touch)
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if(gameOverFlag) return;
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches[0];
+            const scaleX = canvas.width / rect.width;
+            let touchX = (touch.clientX - rect.left) * scaleX;
+            touchX = Math.min(Math.max(touchX, player.radius + 5), CW - player.radius - 5);
+            player.x = touchX;
+        });
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if(gameOverFlag) return;
+            if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+            bullets.push({
+                x: player.x,
+                y: player.y - player.radius - 2,
+                radius: BULLET_RADIUS
+            });
+            playSound('shoot');
+        });
+
+        // Botão reset
+        document.getElementById('resetButton').addEventListener('click', () => {
+            resetGame();
+            // limpa todos os arrays e reinicia
+            bullets = [];
+            enemies = [];
+            waveInProgress = true;
+            enemiesSpawned = 0;
+            waveCounter = 1;
+            enemiesToSpawn = 5;
+            gameOverFlag = false;
+            player.health = player.maxHealth;
+            score = 0;
+            kills = 0;
+            player.x = CW/2;
+            updateUI();
+            playSound('wave');
+            if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        });
+
+        // Botão som (toggle)
+        const musicBtn = document.getElementById('musicToggle');
+        musicBtn.addEventListener('click', () => {
+            muted = !muted;
+            musicBtn.innerText = muted ? "🔇 MUDO" : "🔊 SOM";
+            if(!muted && audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        });
+
+        // Atualização do loop principal
+        function updateGame() {
+            if(!gameOverFlag) {
+                // controle de onda e spawn automático
+                if(waveInProgress && !gameOverFlag) {
+                    if(enemiesSpawned < enemiesToSpawn) {
+                        spawnEnemy();
+                    } else {
+                        // já spawnou todos inimigos da wave, verifica se ainda há inimigos vivos
+                        if(enemies.length === 0) {
+                            if(waveInProgress) {
+                                nextWave();
+                            }
+                        }
+                    }
+                }
+                updateEnemies();
+                updateBullets();
+                // limite de vida mínimo
+                if(player.health <= 0) {
+                    gameOverFlag = true;
+                    player.health = 0;
+                    updateUI();
+                    playSound('gameover');
+                }
+            }
+        }
+
+        // --------------------- DESENHO (gráficos estilizados medievais) -------------------------
+        function draw() {
+            ctx.clearRect(0, 0, CW, CH);
+            // chão e torre
+            ctx.fillStyle = '#4d6b3c';
+            ctx.fillRect(0, CH-40, CW, 40);
+            ctx.fillStyle = '#7c5e3a';
+            ctx.fillRect(0, CH-44, CW, 6);
+            ctx.fillStyle = '#936e3e';
+            for(let i=0;i<12;i++) {
+                ctx.fillRect(i*90, CH-48, 40, 8);
+            }
+            // desenha a torre (estrutura defensiva)
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#7a5a42';
+            ctx.beginPath();
+            ctx.rect(player.x-28, CH-72, 56, 40);
+            ctx.fill();
+            ctx.fillStyle = '#b77e44';
+            ctx.beginPath();
+            ctx.rect(player.x-18, CH-88, 36, 24);
+            ctx.fill();
+            ctx.fillStyle = '#e5b86b';
+            ctx.beginPath();
+            ctx.arc(player.x, CH-62, 15, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = '#2f2216';
+            ctx.font = "bold 22 monospace";
+            ctx.fillText("⚔", player.x-12, CH-55);
+            
+            // Desenha o herói (cavaleiro)
+            ctx.fillStyle = '#4e6e5e';
+            ctx.beginPath();
+            ctx.arc(player.x, player.y-6, player.radius-4, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = '#fbd26a';
+            ctx.beginPath();
+            ctx.arc(player.x-6, player.y-12, 4, 0, Math.PI*2);
+            ctx.arc(player.x+6, player.y-12, 4, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = '#1d2c1a';
+            ctx.beginPath();
+            ctx.ellipse(player.x, player.y-2, 10, 8, 0, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = '#c9ae7a';
+            ctx.beginPath();
+            ctx.rect(player.x-14, player.y-2, 28, 18);
+            ctx.fill();
+            ctx.fillStyle = '#a35c2a';
+            ctx.beginPath();
+            ctx.moveTo(player.x, player.y-18);
+            ctx.lineTo(player.x-12, player.y-28);
+            ctx.lineTo(player.x+12, player.y-28);
+            ctx.fill();
+            
+            // projéteis (flechas/lanças)
+            for(let b of bullets) {
+                ctx.fillStyle = '#ffcd7e';
+                ctx.shadowBlur = 6;
+                ctx.beginPath();
+                ctx.ellipse(b.x, b.y, 6, 3, 0, 0, Math.PI*2);
+                ctx.fill();
+                ctx.fillStyle = '#ffa047';
+                ctx.beginPath();
+                ctx.moveTo(b.x+5, b.y);
+                ctx.lineTo(b.x+11, b.y-2);
+                ctx.lineTo(b.x+11, b.y+2);
+                ctx.fill();
+            }
+            ctx.shadowBlur = 0;
+            
+            // inimigos (goblins/orcs)
+            for(let e of enemies) {
+                let gradient = ctx.createRadialGradient(e.x-5, e.y-5, 3, e.x, e.y, e.radius);
+                gradient.addColorStop(0, '#7a442a');
+                gradient.addColorStop(1, '#4d2f1a');
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, e.radius-2, 0, Math.PI*2);
+                ctx.fill();
+                ctx.fillStyle = '#2f1e0e';
+                ctx.beginPath();
+                ctx.ellipse(e.x-6, e.y-3, 4, 5, 0, 0, Math.PI*2);
+                ctx.ellipse(e.x+6, e.y-3, 4, 5, 0, 0, Math.PI*2);
+                ctx.fill();
+                ctx.fillStyle = '#dd6644';
+                ctx.beginPath();
+                ctx.ellipse(e.x, e.y+2, 6, 4, 0, 0, Math.PI*2);
+                ctx.fill();
+                // vida dos inimigos se tiver >1
+                if(e.maxHp > 1) {
+                    ctx.fillStyle = '#c99e6f';
+                    ctx.font = "bold 12px monospace";
+                    ctx.fillText(`${e.hp}❤`, e.x-10, e.y-12);
+                }
+                // olhos malignos
+                ctx.fillStyle = '#f4c542';
+                ctx.beginPath();
+                ctx.arc(e.x-5, e.y-4, 2, 0, Math.PI*2);
+                ctx.arc(e.x+5, e.y-4, 2, 0, Math.PI*2);
+                ctx.fill();
+                ctx.fillStyle = '#000';
+                ctx.beginPath();
+                ctx.arc(e.x-5.5, e.y-4.5, 1, 0, Math.PI*2);
+                ctx.arc(e.x+4.5, e.y-4.5, 1, 0, Math.PI*2);
+                ctx.fill();
+            }
+            
+            // Barra de vida do jogador estilo épico
+            ctx.fillStyle = '#410d0d';
+            ctx.fillRect(player.x-45, CH-32, 90, 12);
+            let healthPercent = player.health / player.maxHealth;
+            ctx.fillStyle = '#d44c2f';
+            ctx.fillRect(player.x-45, CH-32, 90 * healthPercent, 12);
+            ctx.strokeStyle = '#ebc28e';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(player.x-45, CH-32, 90, 12);
+            ctx.fillStyle = '#ffefb0';
+            ctx.font = "bold 14px monospace";
+            ctx.fillText(`❤️ ${Math.floor(player.health)}/${player.maxHealth}`, player.x-20, CH-38);
+            
+            // texto game over
+            if(gameOverFlag) {
+                ctx.font = "bold 38 'Courier New', monospace";
+                ctx.fillStyle = "#ffcc88";
+                ctx.shadowBlur = 0;
+                ctx.fillText("GAME OVER", CW/2-135, CH/2-50);
+                ctx.font = "18px monospace";
+                ctx.fillStyle = "#eedd99";
+                ctx.fillText("Clique em REINICIAR para defender a torre", CW/2-210, CH/2+30);
+            }
+            
+            // informação da wave
+            if(!gameOverFlag){
+                ctx.font = "bold 18px monospace";
+                ctx.fillStyle = "#fff0bb";
+                ctx.fillText(`🌊 ONDA ${waveCounter}  |  Inimigos restantes: ${enemies.length}`, 20, 45);
+                if(!waveInProgress && enemies.length===0 && enemiesSpawned >= enemiesToSpawn) {
+                    ctx.fillStyle = "#aaffaa";
+                    ctx.fillText("✨ PRÓXIMA ONDA EM BREVE ✨", CW/2-130, 85);
+                }
+            }
+        }
+        
+        // Animação principal
+        function gameLoop() {
+            updateGame();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        // Inicialização: garante áudio espera clique, mas define variáveis
+        function startGame() {
+            resetGame();
+            // Evento global para ativar audio ao primeiro clique em qualquer lugar
+            function enableAudioOnFirstClick() {
+                if(audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume().then(() => {
+                        playSound('wave');
+                    });
+                }
+                document.removeEventListener('click', enableAudioOnFirstClick);
+                canvas.removeEventListener('click', enableAudioOnFirstClick);
+            }
+            document.addEventListener('click', enableAudioOnFirstClick);
+            canvas.addEventListener('click', enableAudioOnFirstClick);
+            initAudio();
+            gameLoop();
+        }
+        
+        startGame();
+    })();
+</script>
+</body>
+</html>
